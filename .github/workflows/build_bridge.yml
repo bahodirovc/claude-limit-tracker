@@ -1,0 +1,68 @@
+name: Build ClaudeBridge (Windows & macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+    paths:
+      - 'pc_bridge/claude_bridge_app.py'
+      - '.github/workflows/build_bridge.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyInstaller & qrcode
+        run: pip install pyinstaller qrcode
+      - name: Build ClaudeBridge.exe
+        working-directory: pc_bridge
+        run: pyinstaller --noconfirm --windowed --onefile --name ClaudeBridge claude_bridge_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeBridge-Windows
+          path: pc_bridge/dist/ClaudeBridge.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyInstaller & qrcode
+        run: pip install pyinstaller qrcode
+      - name: Build ClaudeBridge.app
+        working-directory: pc_bridge
+        run: |
+          pyinstaller --noconfirm --windowed --name ClaudeBridge claude_bridge_app.py
+          cd dist && zip -r ClaudeBridge-macOS.zip ClaudeBridge.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeBridge-macOS
+          path: pc_bridge/dist/ClaudeBridge-macOS.zip
+
+  publish-release:
+    needs: [ build-windows, build-macos ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-files/ClaudeBridge.exe
+            release-files/ClaudeBridge-macOS.zip
+          generate_release_notes: true
