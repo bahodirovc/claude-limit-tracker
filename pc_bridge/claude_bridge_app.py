@@ -24,6 +24,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("CLAUDE_BRIDGE_PORT", "8765"))
@@ -406,7 +407,7 @@ def run_gui() -> None:
 
     root = tk.Tk()
     root.title("Claude Bridge")
-    root.geometry("500x660")
+    root.geometry("500x730")
     root.configure(bg=BG)
     root.resizable(False, False)
 
@@ -572,23 +573,73 @@ def run_gui() -> None:
     ngrok_card = tk.Frame(root, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
     ngrok_card.pack(fill="x", padx=20, pady=6)
 
+    ngrok_hdr = tk.Frame(ngrok_card, bg=CARD)
+    ngrok_hdr.pack(fill="x", padx=14, pady=(10, 4))
+
     tk.Label(
-        ngrok_card, text="Permanent ngrok Domain (optional — never changes)",
+        ngrok_hdr, text="Permanent ngrok Domain (optional)",
         fg=TEXT, bg=CARD, font=("Segoe UI", 10, "bold")
-    ).pack(anchor="w", padx=14, pady=(10, 6))
+    ).pack(side="left")
+
+    link_btn = tk.Label(
+        ngrok_hdr, text="Get free domain ↗", fg=CORAL, bg=CARD,
+        font=("Segoe UI", 9, "underline"), cursor="hand2"
+    )
+    link_btn.pack(side="right")
+    link_btn.bind(
+        "<Button-1>",
+        lambda _e: webbrowser.open("https://dashboard.ngrok.com/domains"),
+    )
+
+    tk.Label(
+        ngrok_card,
+        text="Optional: paste your free ngrok Authtoken & static domain so URL never changes.",
+        fg=MUTED, bg=CARD, font=("Segoe UI", 8.5), wraplength=430, justify="left"
+    ).pack(anchor="w", padx=14, pady=(0, 8))
+
+    tok_in_row = tk.Frame(ngrok_card, bg=CARD)
+    tok_in_row.pack(fill="x", padx=14, pady=(0, 6))
+    tk.Label(
+        tok_in_row, text="Authtoken:", fg=MUTED, bg=CARD,
+        font=("Segoe UI", 8.5), width=9, anchor="w"
+    ).pack(side="left")
+    ngrok_token_var = tk.StringVar(value="")
+    tk.Entry(
+        tok_in_row, textvariable=ngrok_token_var, fg=TEXT, bg=BG,
+        insertbackground=TEXT, relief="flat", font=("Consolas", 9), show="*"
+    ).pack(side="left", fill="x", expand=True, ipady=4)
 
     ngrok_row = tk.Frame(ngrok_card, bg=CARD)
     ngrok_row.pack(fill="x", padx=14, pady=(0, 12))
+    tk.Label(
+        ngrok_row, text="Domain:", fg=MUTED, bg=CARD,
+        font=("Segoe UI", 8.5), width=9, anchor="w"
+    ).pack(side="left")
 
     domain_var = tk.StringVar(value=load_ngrok_domain())
     domain_entry = tk.Entry(
         ngrok_row, textvariable=domain_var, fg=TEXT, bg=BG,
-        insertbackground=TEXT, relief="flat", font=("Consolas", 10)
+        insertbackground=TEXT, relief="flat", font=("Consolas", 9.5)
     )
-    domain_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
+    domain_entry.pack(side="left", fill="x", expand=True, ipady=4, padx=(0, 8))
 
     def on_save_domain():
         d = domain_var.get().strip()
+        ntok = ngrok_token_var.get().strip()
+        ngrok_bin = find_ngrok_binary()
+        if ntok and ngrok_bin:
+            try:
+                cf = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+                subprocess.run(
+                    [ngrok_bin, "config", "add-authtoken", ntok],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=cf,
+                )
+                state.log("ngrok Authtoken saqlandi.")
+            except Exception as e:
+                state.log(f"ngrok token xatosi: {e}")
         save_ngrok_domain(d)
         state.log(f"Domain saqlandi: {d or '(default localhost.run)'}")
         start_tunnel()
